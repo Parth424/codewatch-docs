@@ -1,0 +1,152 @@
+# Install Code Watch
+
+Code Watch shows, on each Jira ticket, what the ticket's code change reaches, which tests reach it,
+whether they passed, and an AI review of the behaviours the ticket needs and the tests still missing.
+
+It has two parts:
+
+- **The Jira app** (installed once per Jira site by a site admin).
+- **A small container** that runs next to each repository on a developer's machine. It maps the code
+  and tests, connects Claude Code to Code Watch, and sends a snapshot of each commit to Jira.
+
+About 10 minutes in total.
+
+## What you need
+
+| | |
+|---|---|
+| Jira | Jira Cloud, and admin rights on the site (to install the app and make a key) |
+| Docker | Docker Desktop, Colima or OrbStack, on macOS (Apple or Intel chip), Linux or Windows (WSL 2) |
+| Repository | A git repository, with Python code and pytest tests (the language Code Watch maps today) |
+| Claude Code | Claude Code, signed in, run from the repository folder |
+| Tools | `curl` (Claude Code's hooks use it to talk to the container) |
+| Port | 7337 free on `localhost` |
+
+The image is `ghcr.io/parth424/codewatch-agent:0.1.1` (for both Apple and Intel chips).
+The container sends to the Code Watch backend at `https://ztzalg53gl.execute-api.us-east-2.amazonaws.com`.
+That address is already set in the image, so you don't need to type it.
+
+## 1. Install the Jira app (site admin, once per site)
+
+1. Open the install link. It will be added here once the Jira app is shared; until then, contact parthagarwal@fiatpallet.com for access.
+2. Pick your Jira site and choose **Install**. Jira shows what the app may do: read Jira work items, and
+   send data to the Code Watch backend (see [Privacy](#privacy)).
+
+## 2. Make a key for the repository (site admin, once per repository)
+
+1. In Jira, go to **Settings (⚙) → Apps → Code Watch keys**.
+2. Type a name (for example the repository's name) and choose **Make a key**.
+3. Copy the key now. It starts with `cw_` and is shown only once. Treat it like a password.
+
+## 3. Connect the repository (each developer, once per repository)
+
+Run these in the repository's folder.
+
+Connect Claude Code to Code Watch. This writes `.mcp.json`, Code Watch's hooks in `.claude/settings.json`,
+and a short instruction in `AGENTS.md` (or `CLAUDE.md` if you have one). Existing settings are kept.
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/repo ghcr.io/parth424/codewatch-agent:0.1.1 init /repo
+```
+
+Start the container (replace `cw_...` with your key). It sees the repository read-only.
+
+```bash
+docker run -d --name codewatch --restart unless-stopped -v "$PWD":/repo:ro -v codewatch-data:/data -p 127.0.0.1:7337:7337 -e CODEWATCH_KEY=cw_... ghcr.io/parth424/codewatch-agent:0.1.1
+```
+
+Check that it's ready (the first map of a large repository takes a minute or two):
+
+```bash
+curl -s http://localhost:7337/health
+```
+
+You should see `"ok": true`.
+
+For a second repository, use another name, data volume and port, for example
+`--name codewatch-api -v codewatch-api-data:/data -p 127.0.0.1:7338:7337`, and pass `--port 7338` to `init`
+(`... init /repo --port 7338`).
+
+## 4. Your first ticket
+
+1. Open Claude Code in the repository and give it a ticket, for example:
+   `Work on SHOP-12: cap product discounts at 50%. Run the tests that reach your change.`
+   Claude Code tells Code Watch the ticket, checks what the change reaches, and runs the relevant tests.
+2. Commit with the ticket key in the message or the branch name (for example `SHOP-12: cap discounts`).
+3. Open the ticket in Jira. The **Code Watch** panel shows the impact graph and the tests at once. The AI
+   review follows within a few minutes, and the panel updates by itself.
+
+To have Claude Code write tests the review suggests, tick them in the panel, then ask Claude Code:
+`Write and run the tests chosen in Jira for SHOP-12.`
+
+## Privacy
+
+The full [Privacy Policy](privacy.md) and [Terms of Service](terms.md) apply. In short:
+
+**Stays on the developer's machine**
+
+- The repository itself: whole files, unchanged code, history, and any file that isn't source code.
+- What you type to Claude Code (your prompts) and Claude Code's replies.
+- Code Watch's own map and logs, in the `codewatch-data` Docker volume.
+
+**Sent to the Code Watch backend, for each commit**
+
+- The commit: its hash, branch, time, first line of the message, and the ticket keys (not the author's name or email).
+- The names and file paths of the changed functions, and their changed lines, at most 80 lines
+  each, with values that look like secrets (`password=`, `api_key:`, `token=` …) replaced by `***`.
+- What the change reaches: the names of the functions and modules that depend on it.
+- The tests that reach it, and the results of the test runs Claude Code made (counts, the names of tests
+  that failed, and the test command, with secrets masked).
+- What Claude Code did, without the conversation: the ticket, the files it read and edited, the
+  commands it ran (secrets masked), and the tests that reach its change.
+
+**Sent only when the AI review asks for it**
+
+- One function's code at a time, at most 150 lines, secrets masked. Never from `.env`, `secret`,
+  `credential` or private-key files. Every request is listed on the ticket. To turn this off, add
+  `-e CODEWATCH_SHARE_CODE=0` to the `docker run` command.
+
+**Read from Jira**
+
+- The ticket's title and description, and those of earlier tickets the change conflicts with, read as
+  the person viewing the panel, so Jira's permissions apply.
+- That a suggested test was ticked, and when (not who ticked it). @mentions of people are sent as "@someone".
+
+**Where it goes**
+
+- Everything is stored in AWS (us-east-2, Ohio), separately for each Jira site. One site can never read
+  another site's data.
+- The AI review runs on Amazon Bedrock in the same region, using the open Qwen3 32B model, with Bedrock's
+  zero data retention turned on. The data isn't used to train models.
+- Masking catches common secret patterns, not every possible secret. Don't commit secrets to code.
+
+**Limits**: each Jira site gets up to 10 AI reviews a day (UTC), and Code Watch runs at most 20 a day across all sites. After that, the panel still shows the
+impact, the tests and the checks, and the AI review runs again the next day.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| The panel says the backend can't be reached | Reload the page. If it continues, the service may be down; try again later. |
+| The panel says there are no commits for the ticket | Check that the container runs (`docker ps`), and that the commit message or branch contains the ticket key. Then run `docker exec codewatch codewatch outbox /repo` to see what was sent. |
+| `docker exec codewatch codewatch outbox /repo` shows `HTTP Error 401: Unauthorized` | The key is wrong or was revoked. Make a new key (step 2), then `docker rm -f codewatch` and start the container again with it. Waiting snapshots are sent once the key works. |
+| `init` fails with `Permission denied: '/repo/.mcp.json'`, or the container sees an empty repository | Your Docker can't see that folder. Colima and some Docker setups share only your home folder: keep the repository under your home folder, or add the folder to Docker's file sharing settings. |
+| `curl http://localhost:7337/health` gives no answer | Look at `docker logs codewatch`. Port in use: start it with another port (see step 3). On Apple chips with an old Docker, add `--platform linux/arm64`. |
+| Claude Code doesn't call Code Watch | Run `/mcp` in Claude Code and check that `codewatch` is connected. If not, run the `init` command again and restart Claude Code. |
+| Tests show as "not run" | Code Watch only knows about tests Claude Code ran, or that run with the pytest settings `init` added. Ask Claude Code to run the tests that reach the change. |
+| The panel says the AI review limit was reached | The rest of the report is still current. The review runs again after midnight UTC. |
+| Permission denied on `.mcp.json` or `AGENTS.md` during `init` | Run `init` with `--user "$(id -u):$(id -g)"` as shown, from the repository folder. |
+
+## Remove Code Watch
+
+```bash
+docker rm -f codewatch
+```
+
+```bash
+docker volume rm codewatch-data
+```
+
+Then remove the `codewatch` entry from `.mcp.json`, Code Watch's hooks from `.claude/settings.json`, and the
+Code Watch section of `AGENTS.md`. A Jira admin can uninstall the app in **Settings → Apps → Manage apps**.
+To have Code Watch's stored data for your site deleted, email [parthagarwal@fiatpallet.com](mailto:parthagarwal@fiatpallet.com) (see the [Privacy Policy](privacy.md)).
