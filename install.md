@@ -54,16 +54,25 @@ That address is already set in the image, so you don't need to type it.
 
 ## 3. Connect the repository (each developer, once per repository)
 
-Run these in the repository's folder.
+Open a terminal in your repository's folder (the one with your code and its `.git` folder). Run the
+commands below there.
 
-Connect Claude Code to Code Watch. This writes `.mcp.json`, Code Watch's hooks in `.claude/settings.json`,
-and a short instruction in `AGENTS.md` (or `CLAUDE.md` if you have one). Existing settings are kept.
+First, set up the repository. This runs once and stops; it doesn't start Code Watch yet. It adds three
+small files to your repository:
+
+- `.mcp.json`: tells Claude Code where Code Watch is running.
+- `.claude/settings.json`: hooks that let Code Watch see what Claude Code does (prompts, edits, test runs).
+- A short Code Watch section in `AGENTS.md` (or in `CLAUDE.md` if you have no `AGENTS.md`): asks Claude Code
+  to tell Code Watch which Jira ticket it's working on.
+
+Your existing settings are kept. The `--user` part makes the new files belong to you, not to Docker.
 
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/repo ghcr.io/parth424/codewatch-agent:0.1.1 init /repo
 ```
 
-Start the container (replace `cw_...` with your key). It sees the repository read-only.
+Then start Code Watch itself. This container keeps running in the background (replace `cw_...` with
+your key). It sees the repository read-only.
 
 ```bash
 docker run -d --name codewatch --restart unless-stopped -v "$PWD":/repo:ro -v codewatch-data:/data -p 127.0.0.1:7337:7337 -e CODEWATCH_KEY=cw_... ghcr.io/parth424/codewatch-agent:0.1.1
