@@ -47,7 +47,8 @@ For each commit, the agent sends a **snapshot**:
 
 **Code on request.** While the AI review runs, it may ask the agent for the code of one function it needs
 to read. The agent sends one function at a time, at most 150 lines, with secrets masked, and never from
-the private files listed above. Every request is listed on the ticket in Jira. You can turn this off by
+the private files listed above. We record each request (which function, for which ticket), and a site
+admin can ask us for that list. You can turn this off by
 starting the agent with `CODEWATCH_SHARE_CODE=0`.
 
 ## Data the Jira app reads from Jira

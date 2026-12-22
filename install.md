@@ -144,63 +144,44 @@ Code Watch files each commit under the Jira ticket keys it finds. Use the same k
 To have Claude Code write tests the review suggests, tick them in the panel, then ask Claude Code:
 `Write and run the tests chosen in Jira for SHOP-12.`
 
-## Privacy
+## What to expect in Jira
 
-The full [Privacy Policy](privacy.md) and [Terms of Service](terms.md) apply. In short:
+**Find the panel.** Open the ticket. Under its title, choose the **Apps** button (or the Code Watch icon)
+and pick **Code Watch**. The panel stays on the ticket after that.
 
-**Stays on the developer's machine**
+**While the review runs.** The impact graph and test results appear at once. A spinner and "Review in
+progress" show that the AI review is still running, usually 3 to 5 minutes; the risk is marked
+"(preliminary)" until then. The panel updates by itself.
 
-- The repository itself: whole files, unchanged code, history, and any file that isn't source code.
-- What you type to Claude Code (your prompts) and Claude Code's replies.
-- Code Watch's own map and logs, in the `codewatch-data` Docker volume.
+**At the top.** The ticket's risk, the business impact and testing confidence, and a one-line summary.
 
-**Sent to the Code Watch backend, for each commit**
+**Impact graph.** Each box is a piece of code. Square boxes are new or changed code; round boxes are code it
+affects, arranged by how many steps away they are. The colour shows the tests: green, tests reach it and
+passed; yellow, tests reach it but weren't run or didn't finish; red, no test reaches it, or a test failed.
+Click a box to see its code, how the change reaches it, and the tests that reach it with their results.
 
-- The commit: its hash, branch, time, first line of the message, and the ticket keys (not the author's name or email).
-- The names and file paths of the changed functions, and their changed lines, at most 80 lines
-  each, with values that look like secrets (`password=`, `api_key:`, `token=` …) replaced by `***`.
-- What the change reaches: the names of the functions and modules that depend on it.
-- The tests that reach it, and the results of the test runs Claude Code made (counts, the names of tests
-  that failed, and the test command, with secrets masked).
-- What Claude Code did, without the conversation: the ticket, the files it read and edited, the
-  commands it ran (secrets masked), and the tests that reach its change.
+**Behaviour.** What the ticket needs the code to do, from its acceptance criteria, the change and edge
+cases. Each is marked verified (a passing test checks it) or as needing a test.
 
-**Sent only when the AI review asks for it**
+**What to act on.** The problems that matter, most important first. Each says when it fails, what it costs
+the business, what the tests already prove, and the tests to add. Tick the tests you want: ask Claude Code
+to "write and run the tests chosen in Jira for" the ticket, and it fetches them from Code Watch.
 
-- One function's code at a time, at most 150 lines, secrets masked. Never from `.env`, `secret`,
-  `credential` or private-key files. Every request is listed on the ticket. To turn this off, add
-  `-e CODEWATCH_SHARE_CODE=0` to the `docker run` command.
+**Test runs and commits.** At the bottom: the test runs Claude Code made, and the commits for the ticket.
 
-**Read from Jira**
-
-- The ticket's title and description, and those of earlier tickets the change conflicts with, read as
-  the person viewing the panel, so Jira's permissions apply.
-- That a suggested test was ticked, and when (not who ticked it). @mentions of people are sent as "@someone".
-
-**Where it goes**
-
-- Everything is stored in AWS (us-east-2, Ohio), separately for each Jira site. One site can never read
-  another site's data.
-- The AI review runs on Amazon Bedrock in the same region, using the open Qwen3 32B model, with Bedrock's
-  zero data retention turned on. The data isn't used to train models.
-- Masking catches common secret patterns, not every possible secret. Don't commit secrets to code.
-
-**Limits**: each Jira site gets up to 10 AI reviews a day (UTC), and Code Watch runs at most 20 a day across all sites. After that, the panel still shows the
-impact, the tests and the checks, and the AI review runs again the next day.
+**All tickets.** In the Jira project's sidebar, **Code Watch** lists every ticket with changes: its risk,
+commits, coding agents, what isn't covered by tests, and when it last changed.
 
 ## Troubleshooting
 
 | What you see | What to do |
 |---|---|
-| The panel says the backend can't be reached | Reload the page. If it continues, the service may be down; try again later. |
-| The panel says there are no commits for the ticket | Check that the container runs (`docker ps`), and that the commit message or branch contains the ticket key. Then run `docker exec codewatch codewatch outbox /repo` to see what was sent. |
-| `docker exec codewatch codewatch outbox /repo` shows `HTTP Error 401: Unauthorized` | The key is wrong or was revoked. Make a new key (step 2), then `docker rm -f codewatch` and start the container again with it. Waiting snapshots are sent once the key works. |
-| `init` fails with `Permission denied: '/repo/.mcp.json'`, or the container sees an empty repository | Your Docker can't see that folder. Colima and some Docker setups share only your home folder: keep the repository under your home folder, or add the folder to Docker's file sharing settings. |
-| `curl http://localhost:7337/health` gives no answer | Look at `docker logs codewatch`. Port in use: start it with another port (see step 3). On Apple chips with an old Docker, add `--platform linux/arm64`. |
-| Claude Code doesn't call Code Watch | Run `/mcp` in Claude Code and check that `codewatch` is connected. If not, run the `init` command again and restart Claude Code. |
-| Tests show as "not run" | Code Watch only knows about tests Claude Code ran, or that run with the pytest settings `init` added. Ask Claude Code to run the tests that reach the change. |
-| The panel says the AI review limit was reached | The rest of the report is still current. The review runs again after midnight UTC. |
-| Permission denied on `.mcp.json` or `AGENTS.md` during `init` | Run `init` with `--user "$(id -u):$(id -g)"` as shown, from the repository folder. |
+| The panel says "No commits for this ticket yet" | Check the container runs (`docker ps`), and that the ticket key is in your prompt, branch or commit message (see above). |
+| `/mcp` in Claude Code shows `codewatch` as failed | The container isn't answering: check `docker ps` and `curl -s http://localhost:7337/health`, then reconnect from `/mcp`. |
+| Nothing reaches Jira, and `docker exec codewatch codewatch outbox /repo` shows `401 Unauthorized` | The key is wrong or was revoked. Make a new key (step 2) and start the container again with it. |
+| The panel says the daily AI review limit was reached | The graph and tests are still current. The review runs again after midnight UTC (10 reviews per site per day). |
+
+Your data: see the [Privacy Policy](privacy.md) for what Code Watch sends, where it's kept, and how to delete it.
 
 ## Remove Code Watch
 
