@@ -17,10 +17,22 @@ About 10 minutes in total.
 |---|---|
 | Jira | Jira Cloud, and admin rights on the site (to install the app and make a key) |
 | Docker | Docker Desktop, Colima or OrbStack, on macOS (Apple or Intel chip), Linux or Windows (WSL 2) |
-| Repository | A git repository, with Python code and pytest tests (the language Code Watch maps today) |
+| Repository | A git repository with code in a supported language (see below) |
 | Claude Code | Claude Code, signed in, run from the repository folder |
 | Tools | `curl` (Claude Code's hooks use it to talk to the container) |
 | Port | 7337 free on `localhost` |
+
+### Supported languages
+
+| Language | Files | Test runs recognised |
+|---|---|---|
+| Python | `.py` | pytest, unittest, tox, nox |
+| TypeScript | `.ts`, `.tsx` (React), `.mts`, `.cts` (Node.js) | Jest, Vitest, Mocha, `node --test`, Playwright, `npm test` (and yarn, pnpm, bun) |
+| JavaScript | `.js`, `.jsx` (React), `.mjs`, `.cjs` (Node.js) | the same as TypeScript |
+
+Code Watch reads how many tests passed and failed from pytest, Jest and Vitest output. For the other
+runners it goes by whether the run succeeded. Code in other languages is skipped: it isn't mapped, and
+changes to it don't show on the Jira ticket.
 
 The image is `ghcr.io/parth424/codewatch-agent:0.1.1` (for both Apple and Intel chips).
 The container sends to the Code Watch backend at `https://ztzalg53gl.execute-api.us-east-2.amazonaws.com`.
@@ -68,6 +80,31 @@ You should see `"ok": true`.
 For a second repository, use another name, data volume and port, for example
 `--name codewatch-api -v codewatch-api-data:/data -p 127.0.0.1:7338:7337`, and pass `--port 7338` to `init`
 (`... init /repo --port 7338`).
+
+### Start Claude Code and approve Code Watch
+
+1. Start Claude Code from the repository's folder, the one you ran `init` in. Code Watch's settings live in
+   that folder, so Claude Code started anywhere else won't see them.
+
+   ```bash
+   cd /path/to/your/repository
+   claude
+   ```
+
+2. If Claude Code asks whether you trust this folder, say yes. The hooks in `.claude/settings.json` only run
+   in folders you trust.
+3. Claude Code finds the `codewatch` server in `.mcp.json` and asks whether to use it. Approve it. If you
+   chose not to by mistake, run `claude mcp reset-project-choices` in the folder and start Claude Code again.
+
+### Check the connection with `/mcp`
+
+In Claude Code, type `/mcp` and press Enter.
+
+- `codewatch` should be listed as **connected**. Open it to see its four tools: `codewatch_start`,
+  `codewatch_tests`, `codewatch_impact` and `codewatch_check_decisions`.
+- If it shows as failed, the container isn't answering: check `docker ps` and
+  `curl -s http://localhost:7337/health`, then reconnect from the `/mcp` menu.
+- If `codewatch` isn't listed, Claude Code was started in another folder, or `init` didn't run there.
 
 ## 4. Your first ticket
 
