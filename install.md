@@ -78,6 +78,23 @@ For a second repository, use another name, data volume and port, for example
 3. Open the ticket in Jira. The **Code Watch** panel shows the impact graph and the tests at once. The AI
    review follows within a few minutes, and the panel updates by itself.
 
+### Link work to the right ticket
+
+Code Watch files each commit under the Jira ticket keys it finds. Use the same key in all three places:
+
+| Where | Example |
+|-------|---------|
+| Your prompt to Claude Code | `Implement the discount cap described in CW-2.` |
+| The branch name | `feature/CW-2-discount-cap` |
+| The commit message | `CW-2: Implement maximum discount cap of 50%` |
+
+- A key in your prompt sets the ticket for the work that follows, even if Claude Code doesn't call
+  `codewatch_start` itself.
+- The ticket stays set until another key replaces it. Name the ticket whenever you start a new task, or work
+  can be filed under the previous ticket.
+- A commit with no key anywhere is still analysed, but it doesn't appear on any Jira ticket, and no AI review
+  runs for it.
+
 To have Claude Code write tests the review suggests, tick them in the panel, then ask Claude Code:
 `Write and run the tests chosen in Jira for SHOP-12.`
 
